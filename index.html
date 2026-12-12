@@ -31,8 +31,9 @@
   td.num,td.c{text-align:center}
   td.ed{cursor:cell}
   td.ed:hover{outline:2px solid rgba(255,210,122,.6);outline-offset:-2px}
-  tbody tr:hover td{background:rgba(255,255,255,.12)}
-  tr.hl td{background:var(--hl)!important;color:#fff}
+  tbody tr:hover td:not(.mg){background:rgba(255,255,255,.12)}
+  tr.hl td:not(.mg){background:var(--hl)!important;color:#fff}
+  td.mg{vertical-align:top;background:rgba(40,6,8,.72)!important}
   tbody tr{cursor:pointer}
   td a{color:var(--gold);word-break:break-all}
   td textarea{width:100%;min-height:110px;font:inherit;padding:6px;border:2px solid var(--accent);border-radius:6px;background:rgba(20,2,4,.9);color:#fff;resize:vertical}
@@ -74,7 +75,7 @@
 <script>
 
 // ===== KONFIGURASI: tempel URL web app Apps Script (berakhiran /exec). Kosong = mode demo =====
-var API_URL = 'https://script.google.com/macros/s/AKfycbwtEEPwCAJ6pqeNYNyzNQxb7Q7v3F-L6tUbWTZa8QcGAsDJRqZKXArY35jki7vMZwk4/exec';
+var API_URL = '';
 
 if (API_URL) (function(){
   var KEY_STORE = 'kinerja_key', blocked = false;
@@ -189,15 +190,34 @@ function linkify(s){
 function status(txt, cls){ document.getElementById('stat').textContent = txt; document.getElementById('dot').className = 'dot' + (cls ? ' '+cls : ''); }
 function toast(t){ var e = document.getElementById('toast'); e.textContent = t; e.classList.add('show'); setTimeout(function(){ e.classList.remove('show'); }, 2200); }
 
+function isCont(i){ var c = data[i].cells; return !String(c[0]).trim() && !String(c[1]).trim(); }  // NO & SASARAN kosong = indikator lanjutan
+function effSub(i){   // sub bagian baris; baris lanjutan yang kosong mewarisi dari baris di atasnya
+  var m = String(data[i].cells[12]).trim().toUpperCase();
+  if (m) return m;
+  return (i > 0 && isCont(i)) ? effSub(i - 1) : '';
+}
+
 function render(){
-  var rows = data.filter(function(r){ return !activeFilter || r.cells[12].trim().toUpperCase() === activeFilter; });
+  var list = [];
+  data.forEach(function(r, i){ if (!activeFilter || effSub(i) === activeFilter) list.push({i:i, r:r}); });
+  // kelompokkan: indikator lanjutan digabung ke baris sasaran di atasnya (NO & SASARAN di-merge)
+  var span = {};
+  list.forEach(function(it, k){
+    var prev = list[k-1];
+    if (k > 0 && isCont(it.i) && prev.i === it.i - 1) { it.head = prev.head; span[it.head]++; }
+    else { it.head = k; span[k] = 1; }
+  });
   var h = '<table><colgroup>' + WIDTH.map(function(w){ return '<col style="width:'+w+'px">'; }).join('') + '</colgroup><thead><tr>' +
     HEAD.map(function(t, i){ return '<th>'+esc(i === 4 ? t.replace('TRIWULAN III', 'TRIWULAN ' + tw) : t)+'</th>'; }).join('') + '</tr></thead><tbody>';
-  rows.forEach(function(r){
+  list.forEach(function(it, k){
+    var r = it.r, merged = it.head !== k;
     h += '<tr data-row="'+r.row+'"'+(hl[r.row] ? ' class="hl"' : '')+'>';
     r.cells.forEach(function(v, c){
+      if (merged && c < 2) return;   // sel NO & SASARAN sudah di-merge dari baris induk
       var cls = (CENTER[c] ? 'c ' : '') + (EDITABLE[c] ? 'ed' : 'ro');
-      h += '<td class="'+cls+'" data-col="'+(c+1)+'">' + (c === 10 || c === 7 || c === 8 || c === 9 ? linkify(v) : esc(v)) + '</td>';
+      var rs = '';
+      if (!merged && c < 2 && span[k] > 1) { rs = ' rowspan="'+span[k]+'"'; cls += ' mg'; }
+      h += '<td class="'+cls+'" data-col="'+(c+1)+'"'+rs+'>' + (c === 10 || c === 7 || c === 8 || c === 9 ? linkify(v) : esc(v)) + '</td>';
     });
     h += '</tr>';
   });
@@ -206,7 +226,7 @@ function render(){
   var st = wrap.scrollTop, sl = wrap.scrollLeft;
   wrap.innerHTML = h;
   wrap.scrollTop = st; wrap.scrollLeft = sl;
-  document.getElementById('count').textContent = rows.length + ' baris';
+  document.getElementById('count').textContent = list.length + ' baris';
 }
 
 function buildFilters(){
@@ -234,7 +254,7 @@ function setHl(tr){
   saveHl();
 }
 wrapEl.addEventListener('click', function(e){
-  if (editing || e.detail > 1 || e.target.closest('a, textarea')) return;  // klik ke-2 (dblclick) diabaikan
+  if (editing || e.detail > 1 || e.target.closest('a, textarea, td.mg')) return;  // klik ke-2 (dblclick) diabaikan
   var tr = e.target.closest('tbody tr'); if (!tr) return;
   setHl(hl[tr.dataset.row] ? null : tr);   // hanya 1 baris yang tersorot
 });
