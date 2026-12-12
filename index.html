@@ -32,7 +32,7 @@
   td.ed{cursor:cell}
   td.ed:hover{outline:2px solid rgba(255,210,122,.6);outline-offset:-2px}
   tbody tr:hover td{background:rgba(255,255,255,.12)}
-  tr.hl td{background:var(--hl)!important;color:#fff}
+  tr.hl td,td.hlg{background:var(--hl)!important;color:#fff}
   tbody tr{cursor:pointer}
   td a{color:var(--gold);word-break:break-all}
   td textarea{width:100%;min-height:110px;font:inherit;padding:6px;border:2px solid var(--accent);border-radius:6px;background:rgba(20,2,4,.9);color:#fff;resize:vertical}
@@ -201,11 +201,15 @@ function render(){
   var h = '<table><colgroup>' + WIDTH.map(function(w){ return '<col style="width:'+w+'px">'; }).join('') + '</colgroup><thead><tr>' +
     HEAD.map(function(t, i){ return '<th>'+esc(i === 4 ? t.replace('TRIWULAN III', 'TRIWULAN ' + tw) : t)+'</th>'; }).join('') + '</tr></thead><tbody>';
   rows.forEach(function(r, k){
-    h += '<tr data-row="'+r.row+'"'+(hl[r.row] ? ' class="hl"' : '')+'>';
+    h += '<tr data-row="'+r.row+'" data-g="'+rows[head[k]].row+'"'+(hl[r.row] ? ' class="hl"' : '')+'>';
     r.cells.forEach(function(v, c){
       if (c < 2 && head[k] !== k) return;   // sel ini sudah digabung ke baris di atasnya
       var cls = (CENTER[c] ? 'c ' : '') + (EDITABLE[c] ? 'ed' : 'ro');
-      var rs = (c < 2 && span[k] > 1) ? ' rowspan="'+span[k]+'"' : '';
+      var rs = '';
+      if (c < 2 && span[k] > 1) {
+        rs = ' rowspan="'+span[k]+'" data-g="'+r.row+'"'; cls += ' mg';
+        for (var m = k; m < k + span[k]; m++) { if (hl[rows[m].row]) { cls += ' hlg'; break; } }   // sasaran ikut menyorot
+      }
       h += '<td class="'+cls+'" data-col="'+(c+1)+'"'+rs+'>' + (c === 10 || c === 7 || c === 8 || c === 9 ? linkify(v) : esc(v)) + '</td>';
     });
     h += '</tr>';
@@ -237,9 +241,13 @@ function buildFilters(){
 // ---- highlight: 1x klik pada baris = sorot / batal sorot ----
 var wrapEl = document.getElementById('wrap');
 function setHl(tr){
-  Array.prototype.forEach.call(wrapEl.querySelectorAll('tbody tr.hl'), function(x){ x.classList.remove('hl'); });
+  Array.prototype.forEach.call(wrapEl.querySelectorAll('tbody tr.hl, td.hlg'), function(x){ x.classList.remove('hl'); x.classList.remove('hlg'); });
   hl = {};
-  if (tr){ hl[tr.dataset.row] = 1; tr.classList.add('hl'); }
+  if (tr){
+    hl[tr.dataset.row] = 1; tr.classList.add('hl');
+    // sel NO & SASARAN yang digabung ikut menyorot
+    Array.prototype.forEach.call(wrapEl.querySelectorAll('td.mg[data-g="'+tr.dataset.g+'"]'), function(x){ x.classList.add('hlg'); });
+  }
   saveHl();
 }
 wrapEl.addEventListener('click', function(e){
