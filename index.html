@@ -261,7 +261,11 @@ function toast(t){ var e = document.getElementById('toast'); e.textContent = t; 
 function colName(i){ return i === 4 ? HEAD[i].replace('TRIWULAN III', 'TRIWULAN ' + tw) : HEAD[i]; }
 
 function render(){
-  var rows = data.filter(function(r){ return !activeFilter || normKey(r.cells[12]) === activeFilter; });
+  // baris yang seluruh selnya kosong (mis. baris kosong di bawah header sheet) tidak ditampilkan
+  var rows = data.filter(function(r){
+    if (r.cells.every(function(v){ return !String(v).trim(); })) return false;
+    return !activeFilter || normKey(r.cells[12]) === activeFilter;
+  });
   // merge sel NO & SASARAN: baris dengan NO & SASARAN kosong digabung ke baris di atasnya (tampilan saja, data tidak diubah)
   var head = [], span = {};
   rows.forEach(function(r, k){
