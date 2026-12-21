@@ -73,6 +73,14 @@
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='white'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
   .tw select:hover{background-color:rgba(255,255,255,.22)}
   .tw select option{color:#1c2433;background:#fff}
+  /* penanda catatan / komentar pada sel */
+  td.hn:not(.fz){position:relative}
+  td.hn::after{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 10px 10px 0;border-color:transparent #f4b400 transparent transparent;pointer-events:none}
+  td.hnc::after{border-right-color:#ff7a1a}
+  #notepop{position:fixed;z-index:30;max-width:340px;min-width:160px;background:#1f0507;border:1px solid var(--gold);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.45;color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.55);display:none;white-space:pre-wrap;word-break:break-word;pointer-events:none}
+  #notepop .np{padding:6px 0;border-top:1px solid var(--line)}
+  #notepop .np:first-child{padding-top:0;border-top:0}
+  #notepop .nh{font-size:10.5px;color:var(--gold);margin-bottom:3px;font-weight:600;letter-spacing:.2px}
   #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(20,2,4,.92);border:1px solid var(--line);color:#fff;padding:8px 14px;border-radius:8px;font-size:12px;opacity:0;pointer-events:none;transition:.25s;z-index:9}
   #toast.show{opacity:1}
   #loading{padding:40px;text-align:center;color:var(--mute)}
@@ -100,6 +108,7 @@
   <button class="btn btn-icon" id="colBtn" title="Kolom tersembunyi / tampilkan kolom" aria-label="Kolom"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg></span><span class="badge" id="colBadge" style="display:none">0</span></button>
 </header>
 <div id="colpanel"></div>
+<div id="notepop" role="tooltip"></div>
 
 <div class="wrap" id="wrap"><div id="loading">Memuat data dari spreadsheet…</div></div>
 
@@ -142,6 +151,7 @@ if (API_URL) (function(){
       withSuccessHandler:function(f){ ok = f; return o; },
       withFailureHandler:function(f){ bad = f; return o; },
       getData:function(tw,unit){ call('GET', {action:'read', tw:tw, unit:unit}).then(ok, bad); },
+      getNotes:function(tw,unit){ call('GET', {action:'notes', tw:tw, unit:unit}).then(ok, bad); },
       saveCell:function(tw,unit,r,c,v){ call('POST', {action:'save', tw:tw, unit:unit, row:r, col:c, value:v}).then(ok, bad); }
     };
     return o;
@@ -180,6 +190,10 @@ if (typeof google === 'undefined') {
         withSuccessHandler:function(f){ok=f;return o;},
         withFailureHandler:function(f){bad=f;return o;},
         getData:function(tw,unit){setTimeout(function(){var rows=store[tw+':'+unit]||[];ok({tw:tw,unit:unit,rows:JSON.parse(JSON.stringify(rows)),version:ver(rows)});},150);},
+        getNotes:function(tw,unit){setTimeout(function(){ok({warn:'',map:{
+          '5:4':[{t:'komentar',a:'DATA KPU PACITAN',d:'',x:'nilai IKM yang langsung dikonversi dalam bentuk persentase'}],
+          '6:8':[{t:'catatan',x:'Contoh catatan sel (hanya tampil, tidak dapat diedit dari aplikasi).'}],
+          '8:5':[{t:'komentar',a:'Admin',d:'',x:'Target disesuaikan.'},{t:'komentar',a:'DATA KPU PACITAN',d:'',x:'Sudah diperbarui.'}]}});},150);},
         saveCell:function(tw,unit,r,c,v){setTimeout(function(){
           var it=(store[tw+':'+unit]||[]).filter(function(x){return x.row===r;})[0];
           if(!it){bad(new Error('Baris tidak ditemukan'));return;}
@@ -226,6 +240,7 @@ var FREEZE = 3;                       // jumlah kolom pertama yang dibekukan
 var hidden = {};                      // kolom yang disembunyikan: {indeks:1}
 try { JSON.parse(localStorage.getItem(HID_KEY) || '[]').forEach(function(i){ hidden[i] = 1; }); } catch(e){}
 function saveHidden(){ try { localStorage.setItem(HID_KEY, JSON.stringify(Object.keys(hidden).map(Number))); } catch(e){} }
+var notes = {};   // catatan & komentar sel: 'baris:kolom' -> [{t,a,d,x}]
 var data = [], version = '', activeFilter = null, editing = null, busy = 0;
 function hlKey(){ var k = tw === 'III' ? 'hl_kinerja' : 'hl_kinerja_' + tw; return unit === 'KPU' ? k + '_KPU' : k; }  // highlight TW III lama tetap terbaca
 var hl = {};
@@ -275,6 +290,8 @@ function render(){
       var v = r.cells[c];
       if (c < 2 && head[k] !== k) return;   // sel ini sudah digabung ke baris di atasnya
       var cls = (CENTER[c] ? 'c ' : '') + (EDITABLE[c] ? 'ed' : 'ro') + fz(c);
+      var nt = notes[r.row + ':' + (c+1)];
+      if (nt && nt.length) cls += ' hn' + (nt[0].t === 'komentar' ? ' hnc' : '');
       var rs = '';
       if (c < 2 && span[k] > 1) {
         rs = ' rowspan="'+span[k]+'" data-g="'+r.row+'"'; cls += ' mg';
@@ -337,6 +354,40 @@ function buildFilters(){
     };
     box.appendChild(b);
   });
+}
+
+// ---- tampilan catatan / komentar sel (hover; ketuk di layar sentuh) ----
+var pop = document.getElementById('notepop');
+function fmtTime(d){ if(!d) return ''; var t = new Date(d); return isNaN(t) ? '' : t.toLocaleString('id-ID', {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
+function showPop(td){
+  var nt = notes[td.parentNode.dataset.row + ':' + td.dataset.col]; if (!nt || !nt.length) return;
+  pop.innerHTML = nt.map(function(n){
+    var meta = (n.t === 'komentar' ? 'Komentar' : 'Catatan') + (n.a ? ' · ' + esc(n.a) : '') + (fmtTime(n.d) ? ' · ' + fmtTime(n.d) : '');
+    return '<div class="np"><div class="nh">'+meta+'</div>'+esc(n.x)+'</div>';
+  }).join('');
+  pop.style.visibility = 'hidden'; pop.style.display = 'block';
+  var r = td.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  var left = Math.min(Math.max(8, r.right - 12), window.innerWidth - w - 8);
+  var top = r.top + 14; if (top + h > window.innerHeight - 8) top = Math.max(8, r.bottom - h - 8);
+  pop.style.left = left + 'px'; pop.style.top = top + 'px'; pop.style.visibility = 'visible';
+}
+function hidePop(){ pop.style.display = 'none'; }
+document.getElementById('wrap').addEventListener('mouseover', function(e){ var td = e.target.closest('td.hn'); if (td && !editing) showPop(td); });
+document.getElementById('wrap').addEventListener('mouseout', function(e){ if (e.target.closest('td.hn')) hidePop(); });
+document.getElementById('wrap').addEventListener('click', function(e){ var td = e.target.closest('td.hn'); if (td && !editing) showPop(td); else hidePop(); });
+document.getElementById('wrap').addEventListener('scroll', hidePop);
+
+var notesWarned = false;
+function loadNotes(){
+  var req = src(), reqTw = tw, reqUnit = unit;
+  google.script.run.withSuccessHandler(function(res){
+    if (req !== src()) return;
+    var m = (res && res.map) || {};
+    var changed = JSON.stringify(m) !== JSON.stringify(notes);
+    notes = m;
+    if (res && res.warn && !notesWarned){ notesWarned = true; toast(res.warn); }
+    if (changed && !editing && data.length) render();
+  }).withFailureHandler(function(){ /* catatan bersifat tambahan: abaikan bila gagal */ }).getNotes(reqTw, reqUnit);
 }
 
 // ---- highlight: 1x klik pada baris = sorot / batal sorot ----
@@ -421,10 +472,10 @@ var twSel = document.getElementById('twSel'), unitSel = document.getElementById(
 twSel.value = tw; applyTw();
 function switchSource(){
   try { localStorage.setItem(TW_KEY, tw); localStorage.setItem(UNIT_KEY, unit); } catch(e){}
-  data = []; version = ''; busy = 0; activeFilter = null; buildFilters(); loadHl(); applyTw();
+  data = []; version = ''; busy = 0; notes = {}; activeFilter = null; buildFilters(); loadHl(); applyTw();
   document.getElementById('wrap').innerHTML = '<div id="loading">Memuat data Triwulan ' + tw + ' · ' + UNIT_NAME[unit] + '…</div>';
   status('Memuat…','busy');
-  load(true);
+  load(true); loadNotes();
 }
 twSel.onchange = function(){
   if (editing) { twSel.value = tw; toast('Selesaikan pengeditan sel terlebih dahulu'); return; }
@@ -437,8 +488,9 @@ unitSel.onchange = function(){
   unit = unitSel.value;
   switchSource();
 };
-buildFilters(); renderColPanel(); load(true);
+buildFilters(); renderColPanel(); load(true); loadNotes();
 setInterval(function(){ load(false); }, 10000);
+setInterval(loadNotes, 60000);
 </script>
 </body>
 </html>
