@@ -295,7 +295,7 @@ function render(){
       if (c < 2 && head[k] !== k) return;   // sel ini sudah digabung ke baris di atasnya
       var cls = (CENTER[c] ? 'c ' : '') + (EDITABLE[c] ? 'ed' : 'ro') + fz(c);
       var nt = notes[r.row + ':' + (c+1)];
-      if (nt && nt.length) cls += ' hn' + (nt[0].t === 'komentar' ? ' hnc' : '');
+      if (nt && nt.length) cls += ' hn' + (nt[nt.length-1].t === 'komentar' ? ' hnc' : '');
       var rs = '';
       if (c < 2 && span[k] > 1) {
         rs = ' rowspan="'+span[k]+'" data-g="'+r.row+'"'; cls += ' mg';
@@ -365,6 +365,7 @@ var pop = document.getElementById('notepop');
 function fmtTime(d){ if(!d) return ''; var t = new Date(d); return isNaN(t) ? '' : t.toLocaleString('id-ID', {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
 function showPop(td){
   var nt = notes[td.parentNode.dataset.row + ':' + td.dataset.col]; if (!nt || !nt.length) return;
+  nt = [nt[nt.length - 1]];   // hanya 1 isi terbaru
   pop.innerHTML = nt.map(function(n){ return '<div class="np">'+esc(n.x)+'</div>'; }).join('');
   pop.style.visibility = 'hidden'; pop.style.display = 'block';
   var r = td.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
